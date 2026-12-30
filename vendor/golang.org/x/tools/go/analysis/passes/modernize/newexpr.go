@@ -92,9 +92,7 @@ func run(pass *analysis.Pass) (any, error) {
 								//
 								// The inliner will not inline a newer callee body into an
 								// older Go file; see https://go.dev/issue/75726.
-								//
-								// TODO(adonovan): use ast.ParseDirective when go1.26 is assured.
-								if !slices.ContainsFunc(astutil.Directives(decl.Doc), func(d *astutil.Directive) bool {
+								if !slices.ContainsFunc(astutil.Directives(decl.Doc), func(d ast.Directive) bool {
 									return d.Tool == "go" && d.Name == "fix" && d.Args == "inline"
 								}) {
 									edits = append(edits, analysis.TextEdit{
@@ -152,6 +150,13 @@ func run(pass *analysis.Pass) (any, error) {
 			{
 				arg := call.Args[0]
 				tvarg := info.Types[arg]
+
+				// A composite literal whose type is inferred from
+				// the parameter (go1.28) cannot be an operand of new,
+				// which supplies no target type: new({1, 2}) is an error.
+				if lit, ok := ast.Unparen(arg).(*ast.CompositeLit); ok && lit.Type == nil {
+					continue
+				}
 
 				// Constants: we must work around the type checker
 				// bug that causes info.Types to wrongly report the
